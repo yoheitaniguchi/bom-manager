@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import type { BomNode, Item } from '../types';
+import type { BomNode } from '../types';
 import { TreeNode } from './TreeNode';
 
 type Props = {
   rootNode: BomNode;
-  selectedItem: Item;
-  onBack: () => void;
 };
 
 /**
@@ -13,7 +11,7 @@ type Props = {
  * パンくずリスト・全展開/全折りたたみ・印刷ボタンを提供し、
  * TreeNode を再帰的に表示する。
  */
-export function BomTreeView({ rootNode, selectedItem, onBack }: Props) {
+export function BomTreeView({ rootNode }: Props) {
   /**
    * TreeNode の isExpanded に渡す値。
    * - true/false: 全展開/全折りたたみ操作中（全ノードに一括適用）
@@ -57,20 +55,6 @@ export function BomTreeView({ rootNode, selectedItem, onBack }: Props) {
 
   return (
     <div>
-      {/* ======== パンくずリスト ======== */}
-      <nav aria-label="パンくず" className="mb-4 flex items-center gap-1.5 text-sm print:hidden-back">
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 print:hidden"
-        >
-          検索に戻る
-        </button>
-        <span className="text-gray-400" aria-hidden="true">›</span>
-        <span className="font-bold text-gray-800">{selectedItem.code}</span>
-        <span className="text-gray-500">{selectedItem.name}</span>
-      </nav>
-
       {/* ======== ツールバー ======== */}
       <div className="mb-3 flex items-center justify-end gap-2 print:hidden">
         <button

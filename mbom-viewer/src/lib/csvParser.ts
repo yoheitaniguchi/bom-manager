@@ -1,7 +1,17 @@
 import Papa from 'papaparse';
-import type { Item, BomRecord, ItemType } from '../types';
+import type { Item, BomRecord, ItemType, Process, ProcessType, BopRecord } from '../types';
 
 const ITEM_TYPES: readonly ItemType[] = ['FG', 'WIP', 'RAW', 'Etc'];
+const PROCESS_TYPES: readonly ProcessType[] = ['MFGT', 'INSP', 'PACK', 'Etc'];
+const LEAD_TIME_UNITS = ['day', 'hour'] as const;
+
+function isProcessType(value: string): value is ProcessType {
+  return (PROCESS_TYPES as readonly string[]).includes(value);
+}
+
+function isLeadTimeUnit(value: string): value is 'day' | 'hour' {
+  return (LEAD_TIME_UNITS as readonly string[]).includes(value);
+}
 
 function isItemType(value: string): value is ItemType {
   return (ITEM_TYPES as readonly string[]).includes(value);
@@ -102,5 +112,81 @@ export async function parseBomCsv(file: File): Promise<BomRecord[]> {
     }
 
     return { id, parentCode, childCode, quantity: quantityNum, unit, yield: yieldNum };
+  });
+}
+
+/**
+ * 工程マスタ CSV を読み込んで Process[] を返す。
+ * UTF-8 で読み込み、文字化けを検出した場合は Shift-JIS でリトライする。
+ *
+ * 列構成: id, code, name, type
+ *
+ * @throws 必須フィールドの欠落・不正な type 値が含まれる場合
+ */
+export async function parseProcessesCsv(file: File): Promise<Process[]> {
+  const rows = await parseFileWithEncodingFallback(file);
+
+  return rows.map((row, index) => {
+    const lineNo = index + 2;
+    const { id, code, name, type } = row;
+
+    if (!id)   throw new Error(`工程マスタの id が欠けています (行 ${lineNo})`);
+    if (!code) throw new Error(`工程マスタの code が欠けています (行 ${lineNo})`);
+    if (!name) throw new Error(`工程マスタの name が欠けています (行 ${lineNo})`);
+    if (!type) throw new Error(`工程マスタの type が欠けています (行 ${lineNo})`);
+    if (!isProcessType(type)) {
+      throw new Error(`工程マスタの type が不正です: ${type} (行 ${lineNo})`);
+    }
+
+    return { id, code, name, type };
+  });
+}
+
+/**
+ * BOP CSV を読み込んで BopRecord[] を返す。
+ * UTF-8 で読み込み、文字化けを検出した場合は Shift-JIS でリトライする。
+ *
+ * 列構成: id, itemCode, processCode, sequence, leadTime, leadTimeUnit
+ *
+ * @throws 必須フィールドの欠落・sequence/leadTime が数値でない場合・leadTimeUnit が不正な場合
+ */
+export async function parseBopCsv(file: File): Promise<BopRecord[]> {
+  const rows = await parseFileWithEncodingFallback(file);
+
+  return rows.map((row, index) => {
+    const lineNo = index + 2;
+    const { id, itemCode, processCode, sequence, leadTime, leadTimeUnit } = row;
+
+    if (!id)           throw new Error(`BOP の id が欠けています (行 ${lineNo})`);
+    if (!itemCode)     throw new Error(`BOP の itemCode が欠けています (行 ${lineNo})`);
+    if (!processCode)  throw new Error(`BOP の processCode が欠けています (行 ${lineNo})`);
+    if (sequence === undefined || sequence === '') {
+      throw new Error(`BOP の sequence が欠けています (行 ${lineNo})`);
+    }
+    if (leadTime === undefined || leadTime === '') {
+      throw new Error(`BOP の leadTime が欠けています (行 ${lineNo})`);
+    }
+    if (!leadTimeUnit) throw new Error(`BOP の leadTimeUnit が欠けています (行 ${lineNo})`);
+    if (!isLeadTimeUnit(leadTimeUnit)) {
+      throw new Error(`BOP の leadTimeUnit が不正です: ${leadTimeUnit} (行 ${lineNo})`);
+    }
+
+    const sequenceNum = parseInt(sequence, 10);
+    if (isNaN(sequenceNum)) {
+      throw new Error(`BOP の sequence が数値ではありません: "${sequence}" (行 ${lineNo})`);
+    }
+    const leadTimeNum = parseFloat(leadTime);
+    if (isNaN(leadTimeNum)) {
+      throw new Error(`BOP の leadTime が数値ではありません: "${leadTime}" (行 ${lineNo})`);
+    }
+
+    return {
+      id,
+      itemCode,
+      processCode,
+      sequence: sequenceNum,
+      leadTime: leadTimeNum,
+      leadTimeUnit,
+    };
   });
 }

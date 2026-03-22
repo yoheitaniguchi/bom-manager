@@ -38,7 +38,63 @@ export interface BomNode {
 export interface ParsedData {
   items: Item[];
   bomRecords: BomRecord[];
+  /** 工程マスタ（BOPファイル未読み込み時は undefined） */
+  processes?: Process[];
+  /** BOP レコード一覧（BOPファイル未読み込み時は undefined） */
+  bopRecords?: BopRecord[];
 }
+
+// ===== BOP (Bill of Process) 関連型 =====
+
+/** 工程タイプ */
+export type ProcessType = 'MFGT' | 'INSP' | 'PACK' | 'Etc';
+
+/** 工程マスタ 1レコード */
+export type Process = {
+  id: string;
+  code: string;
+  name: string;
+  type: ProcessType;
+};
+
+/** BOP 1レコード（フラット） */
+export type BopRecord = {
+  id: string;
+  /** WIPの品目コード（品目マスタを参照） */
+  itemCode: string;
+  /** 工程コード（工程マスタを参照） */
+  processCode: string;
+  /** 工程順序（1, 2, 3...） */
+  sequence: number;
+  /** 作業時間 */
+  leadTime: number;
+  /** 単位（1day = 8hour で換算） */
+  leadTimeUnit: 'day' | 'hour';
+};
+
+/** 工程1件（表示用・日換算済み） */
+export type BopProcess = {
+  process: Process;
+  sequence: number;
+  leadTime: number;
+  leadTimeUnit: 'day' | 'hour';
+  /** 日換算値（hourの場合は÷8） */
+  leadTimeInDays: number;
+};
+
+/** BOPツリーノード（表示用） */
+export type BopNode = {
+  /** 品目（WIPまたはFG） */
+  item: Item;
+  /** この品目に紐づく工程一覧（sequence昇順） */
+  processes: BopProcess[];
+  /** この品目の工程合計L/T（日換算・小数点2位） */
+  totalLeadTime: number;
+  /** 下位WIPのL/Tを含む累積L/T（日換算） */
+  cumulativeLeadTime: number;
+  /** 下位のWIPノード */
+  children: BopNode[];
+};
 
 /**
  * Where-Used ツリーの1ノード。

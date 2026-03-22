@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { DragEvent, ChangeEvent } from 'react';
-import { parseItemsCsv, parseBomCsv } from '../lib/csvParser';
+import { parseItemsCsv, parseBomCsv, parseProcessesCsv, parseBopCsv } from '../lib/csvParser';
 import type { ParsedData } from '../types';
 
 type Props = {
@@ -102,12 +102,19 @@ function DropZone({ icon, label, file, onFile, disabled }: DropZoneProps) {
   );
 }
 
-/** 品目マスタ・M-BOM の2ファイルをアップロードするパネル */
+/** 品目マスタ・M-BOM（必須）と工程マスタ・BOP（任意）をアップロードするパネル */
 export function FileUploadPanel({ onLoadComplete, onError }: Props) {
-  const [itemsFile, setItemsFile] = useState<File | null>(null);
-  const [bomFile, setBomFile] = useState<File | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [itemsFile, setItemsFile]       = useState<File | null>(null);
+  const [bomFile, setBomFile]           = useState<File | null>(null);
+  const [processesFile, setProcessesFile] = useState<File | null>(null);
+  const [bopFile, setBopFile]           = useState<File | null>(null);
+  const [isBopOpen, setIsBopOpen]       = useState(false);
+  const [isLoading, setIsLoading]       = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // オプションファイルが片方だけ選択されている場合は警告
+  const hasPartialOptional =
+    (processesFile !== null) !== (bopFile !== null);
 
   function handleItemsFile(file: File) {
     setErrorMessage(null);
@@ -131,6 +138,28 @@ export function FileUploadPanel({ onLoadComplete, onError }: Props) {
     setBomFile(file);
   }
 
+  function handleProcessesFile(file: File) {
+    setErrorMessage(null);
+    if (!isCsvFile(file)) {
+      const msg = `工程マスタには .csv ファイルを選択してください（選択されたファイル: ${file.name}）`;
+      setErrorMessage(msg);
+      onError(msg);
+      return;
+    }
+    setProcessesFile(file);
+  }
+
+  function handleBopFile(file: File) {
+    setErrorMessage(null);
+    if (!isCsvFile(file)) {
+      const msg = `BOP には .csv ファイルを選択してください（選択されたファイル: ${file.name}）`;
+      setErrorMessage(msg);
+      onError(msg);
+      return;
+    }
+    setBopFile(file);
+  }
+
   async function handleLoad() {
     if (!itemsFile || !bomFile) return;
 
@@ -142,7 +171,17 @@ export function FileUploadPanel({ onLoadComplete, onError }: Props) {
         parseItemsCsv(itemsFile),
         parseBomCsv(bomFile),
       ]);
-      onLoadComplete({ items, bomRecords });
+
+      // 両方そろっている場合のみ BOP データを読み込む
+      if (processesFile && bopFile) {
+        const [processes, bopRecords] = await Promise.all([
+          parseProcessesCsv(processesFile),
+          parseBopCsv(bopFile),
+        ]);
+        onLoadComplete({ items, bomRecords, processes, bopRecords });
+      } else {
+        onLoadComplete({ items, bomRecords });
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '読み込み中に予期しないエラーが発生しました';
       setErrorMessage(msg);
@@ -161,27 +200,85 @@ export function FileUploadPanel({ onLoadComplete, onError }: Props) {
         <div className="mb-6 text-center">
           <h1 className="text-xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
           <p className="mt-1 text-sm text-gray-500">
-            2つのCSVファイルを読み込んでツリーを表示します
+            CSVファイルを読み込んでツリーを表示します
           </p>
         </div>
 
-        {/* ファイル選択エリア */}
-        <div className="flex flex-col gap-4">
-          <DropZone
-            icon="📋"
-            label="品目マスタ CSV"
-            file={itemsFile}
-            onFile={handleItemsFile}
-            disabled={isLoading}
-          />
-          <DropZone
-            icon="🔗"
-            label="M-BOM CSV"
-            file={bomFile}
-            onFile={handleBomFile}
-            disabled={isLoading}
-          />
+        <div className="flex flex-col gap-5">
+          {/* ======== 必須グループ ======== */}
+          <div>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              必須
+            </p>
+            <div className="flex flex-col gap-3">
+              <DropZone
+                icon="📋"
+                label="品目マスタ CSV"
+                file={itemsFile}
+                onFile={handleItemsFile}
+                disabled={isLoading}
+              />
+              <DropZone
+                icon="🔗"
+                label="M-BOM CSV"
+                file={bomFile}
+                onFile={handleBomFile}
+                disabled={isLoading}
+              />
+            </div>
+          </div>
+
+          {/* ======== オプショングループ（折りたたみ） ======== */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setIsBopOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between rounded-lg border border-dashed border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              aria-expanded={isBopOpen}
+            >
+              <span>⚙️ BOP管理機能を追加する</span>
+              <span
+                className={`transition-transform duration-200 ${isBopOpen ? 'rotate-180' : 'rotate-0'}`}
+                aria-hidden="true"
+              >
+                ▼
+              </span>
+            </button>
+
+            {isBopOpen && (
+              <div className="mt-3 flex flex-col gap-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                  オプション
+                </p>
+                <DropZone
+                  icon="⚙️"
+                  label="工程マスタ CSV（任意）"
+                  file={processesFile}
+                  onFile={handleProcessesFile}
+                  disabled={isLoading}
+                />
+                <DropZone
+                  icon="📋"
+                  label="BOP CSV（任意）"
+                  file={bopFile}
+                  onFile={handleBopFile}
+                  disabled={isLoading}
+                />
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* オプション片方のみ警告 */}
+        {hasPartialOptional && (
+          <div
+            role="alert"
+            className="mt-4 rounded-lg bg-yellow-50 px-4 py-3 text-sm text-yellow-700 ring-1 ring-yellow-200"
+          >
+            <span className="mr-1">⚠️</span>
+            工程マスタとBOPは両方アップロードしてください
+          </div>
+        )}
 
         {/* エラーメッセージ */}
         {errorMessage && (

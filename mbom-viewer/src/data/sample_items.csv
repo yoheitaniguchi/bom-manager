@@ -1,0 +1,26 @@
+id,code,name,type
+I001,FG-001,電動ドリルドライバー Model-A,FG
+I002,FG-002,電動ドリルドライバー Model-B,FG
+I003,WIP-101,本体アッセンブリ（共通）,WIP
+I004,WIP-102,モーターユニット（共通）,WIP
+I005,WIP-103,ギアボックスアッセンブリ（共通）,WIP
+I006,WIP-201,Model-A フロントケース,WIP
+I007,WIP-202,Model-B フロントケース,WIP
+I008,WIP-301,バッテリーパック 18V（共通）,WIP
+I009,WIP-401,基板アッセンブリ（共通）,WIP
+I010,RAW-001,ブラシレスモーター コア,RAW
+I011,RAW-002,コッパーコイル 0.3mm,RAW
+I012,RAW-003,ネオジム磁石 N42,RAW
+I013,RAW-004,プラネタリギア セット,RAW
+I014,RAW-005,スチールシャフト φ8mm,RAW
+I015,RAW-006,ABS樹脂ペレット 黒,RAW
+I016,RAW-007,ABS樹脂ペレット 赤,RAW
+I017,RAW-008,リチウムイオンセル 18650,RAW
+I018,RAW-009,BMS基板,RAW
+I019,RAW-010,制御マイコン STM32,RAW
+I020,RAW-011,MOSFETトランジスタ,RAW
+I021,RAW-012,アルミダイカスト ハウジング,RAW
+I022,RAW-013,ステンレスネジ M3×10,RAW
+I023,RAW-014,ゴムグリップ材,RAW
+I024,Etc-001,梱包箱（Model-A用）,Etc
+I025,Etc-002,梱包箱（Model-B用）,Etc

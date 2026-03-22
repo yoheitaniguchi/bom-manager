@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+/* ======== 印刷スタイル ======== */
+@media print {
+  /* ツールバー・戻るリンクは印刷時に非表示 */
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* 折りたたまれているノードも全て展開して印刷 */
+  [data-bom-tree] [role="group"] {
+    display: block !important;
+    opacity: 1 !important;
+  }
+
+  /* 背景色・背景画像を印刷に反映 */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

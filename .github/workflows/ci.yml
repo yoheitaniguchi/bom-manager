@@ -53,8 +53,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build app
         run: npm run build
+      - name: Start preview server
+        run: npx vite preview --port 4173 &
+      - name: Wait for server
+        run: npx wait-port 4173 --timeout 30000
       - name: Run E2E tests
-        run: npm run test:e2e
+        run: NODE_OPTIONS='--import tsx' npx cucumber-js --config cucumber.config.ts
+        env:
+          CI: true
       - name: Upload E2E report
         uses: actions/upload-artifact@v4
         if: always()

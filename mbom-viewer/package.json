@@ -8,7 +8,15 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run --pool=vmForks"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "npm run build && npx vite preview --port 4173 & npx wait-port 4173 && NODE_OPTIONS='--import tsx' npx cucumber-js --config cucumber.config.ts",
+    "test:e2e:headed": "HEADED=true NODE_OPTIONS='--import tsx' npx cucumber-js --config cucumber.config.ts",
+    "test:e2e:debug": "HEADED=true SLOWMO=500 NODE_OPTIONS='--import tsx' npx cucumber-js --config cucumber.config.ts",
+    "test:e2e:report": "open e2e/reports/cucumber-report.html",
+    "test:all": "npm run test && npm run test:e2e",
+    "ci": "npm run test && npm run test:e2e"
   },
   "dependencies": {
     "papaparse": "^5.5.3",
@@ -16,7 +24,10 @@
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
+    "@cucumber/cucumber": "^12.7.0",
+    "@cucumber/pretty-formatter": "^3.2.0",
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.58.2",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -25,15 +36,20 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "cucumber-html-reporter": "^7.2.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "jsdom": "^29.0.1",
+    "playwright": "^1.58.2",
     "tailwindcss": "^4.2.2",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.21.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.57.0",
     "vite": "^8.0.1",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "wait-port": "^1.1.0"
   }
 }

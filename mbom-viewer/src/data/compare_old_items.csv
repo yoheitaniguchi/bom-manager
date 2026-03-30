@@ -1,0 +1,19 @@
+id,code,name,type
+CI001,FG-A001,電動インパクトドライバー TypeA（Rev.1）,FG
+CI002,WIP-A10,本体アッセンブリ,WIP
+CI003,WIP-A11,モーターユニット,WIP
+CI004,WIP-A12,ギアユニット,WIP
+CI005,WIP-A20,バッテリーパック,WIP
+CI006,WIP-A30,制御基板アッセンブリ,WIP
+CI007,RAW-M01,ブラシレスモーター コア,RAW
+CI008,RAW-M02,コッパーコイル 0.3mm,RAW
+CI009,RAW-M03,ネオジム磁石 N42,RAW
+CI010,RAW-G01,プラネタリギア セット,RAW
+CI011,RAW-G02,スチールシャフト φ8mm,RAW
+CI012,RAW-H01,アルミダイカスト ハウジング,RAW
+CI013,RAW-S01,ステンレスネジ M3×10,RAW
+CI014,RAW-B01,リチウムイオンセル 18650,RAW
+CI015,RAW-B02,BMS基板,RAW
+CI016,RAW-C01,制御マイコン STM32,RAW
+CI017,RAW-C02,MOSFETトランジスタ,RAW
+CI018,RAW-P01,ゴムグリップ材,RAW

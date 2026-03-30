@@ -1,9 +1,23 @@
 import Papa from 'papaparse';
-import type { Item, BomRecord, ItemType, Process, ProcessType, BopRecord } from '../types';
+import type {
+  Item, BomRecord, ItemType,
+  Process, ProcessType, BopRecord,
+  Equipment, EquipmentType, Skill, ProcessResource,
+} from '../types';
 
 const ITEM_TYPES: readonly ItemType[] = ['FG', 'WIP', 'RAW', 'Etc'];
 const PROCESS_TYPES: readonly ProcessType[] = ['MFGT', 'INSP', 'PACK', 'Etc'];
 const LEAD_TIME_UNITS = ['day', 'hour'] as const;
+const EQUIPMENT_TYPES: readonly EquipmentType[] = ['MACHINE', 'LINE', 'JIG', 'Etc'];
+const RESOURCE_TYPES = ['equipment', 'skill'] as const;
+
+function isEquipmentType(value: string): value is EquipmentType {
+  return (EQUIPMENT_TYPES as readonly string[]).includes(value);
+}
+
+function isResourceType(value: string): value is 'equipment' | 'skill' {
+  return (RESOURCE_TYPES as readonly string[]).includes(value);
+}
 
 function isProcessType(value: string): value is ProcessType {
   return (PROCESS_TYPES as readonly string[]).includes(value);
@@ -188,5 +202,99 @@ export async function parseBopCsv(file: File): Promise<BopRecord[]> {
       leadTime: leadTimeNum,
       leadTimeUnit,
     };
+  });
+}
+
+/**
+ * 設備マスタ CSV を読み込んで Equipment[] を返す。
+ * UTF-8 で読み込み、文字化けを検出した場合は Shift-JIS でリトライする。
+ *
+ * 列構成: id, code, name, type, dailyCapacity
+ *
+ * @throws 必須フィールドの欠落・不正な type 値・dailyCapacity が数値でない場合
+ */
+export async function parseEquipmentsCsv(file: File): Promise<Equipment[]> {
+  const rows = await parseFileWithEncodingFallback(file);
+
+  return rows.map((row, index) => {
+    const lineNo = index + 2;
+    const { id, code, name, type, dailyCapacity } = row;
+
+    if (!id)           throw new Error(`設備マスタの id が欠けています (行 ${lineNo})`);
+    if (!code)         throw new Error(`設備マスタの code が欠けています (行 ${lineNo})`);
+    if (!name)         throw new Error(`設備マスタの name が欠けています (行 ${lineNo})`);
+    if (!type)         throw new Error(`設備マスタの type が欠けています (行 ${lineNo})`);
+    if (dailyCapacity === undefined || dailyCapacity === '') {
+      throw new Error(`設備マスタの dailyCapacity が欠けています (行 ${lineNo})`);
+    }
+    if (!isEquipmentType(type)) {
+      throw new Error(`設備マスタの type が不正です: ${type} (行 ${lineNo})`);
+    }
+
+    const dailyCapacityNum = parseFloat(dailyCapacity);
+    if (isNaN(dailyCapacityNum)) {
+      throw new Error(`設備マスタの dailyCapacity が数値ではありません: "${dailyCapacity}" (行 ${lineNo})`);
+    }
+
+    return { id, code, name, type, dailyCapacity: dailyCapacityNum };
+  });
+}
+
+/**
+ * スキルマスタ CSV を読み込んで Skill[] を返す。
+ * UTF-8 で読み込み、文字化けを検出した場合は Shift-JIS でリトライする。
+ *
+ * 列構成: id, code, name, category
+ *
+ * @throws 必須フィールドの欠落が含まれる場合
+ */
+export async function parseSkillsCsv(file: File): Promise<Skill[]> {
+  const rows = await parseFileWithEncodingFallback(file);
+
+  return rows.map((row, index) => {
+    const lineNo = index + 2;
+    const { id, code, name, category } = row;
+
+    if (!id)       throw new Error(`スキルマスタの id が欠けています (行 ${lineNo})`);
+    if (!code)     throw new Error(`スキルマスタの code が欠けています (行 ${lineNo})`);
+    if (!name)     throw new Error(`スキルマスタの name が欠けています (行 ${lineNo})`);
+    if (!category) throw new Error(`スキルマスタの category が欠けています (行 ${lineNo})`);
+
+    return { id, code, name, category };
+  });
+}
+
+/**
+ * 工程リソース紐づけ CSV を読み込んで ProcessResource[] を返す。
+ * UTF-8 で読み込み、文字化けを検出した場合は Shift-JIS でリトライする。
+ *
+ * 列構成: id, processCode, resourceType, resourceCode, quantity
+ *
+ * @throws 必須フィールドの欠落・不正な resourceType・quantity が数値でない場合
+ */
+export async function parseProcessResourcesCsv(file: File): Promise<ProcessResource[]> {
+  const rows = await parseFileWithEncodingFallback(file);
+
+  return rows.map((row, index) => {
+    const lineNo = index + 2;
+    const { id, processCode, resourceType, resourceCode, quantity } = row;
+
+    if (!id)           throw new Error(`工程リソースの id が欠けています (行 ${lineNo})`);
+    if (!processCode)  throw new Error(`工程リソースの processCode が欠けています (行 ${lineNo})`);
+    if (!resourceType) throw new Error(`工程リソースの resourceType が欠けています (行 ${lineNo})`);
+    if (!resourceCode) throw new Error(`工程リソースの resourceCode が欠けています (行 ${lineNo})`);
+    if (quantity === undefined || quantity === '') {
+      throw new Error(`工程リソースの quantity が欠けています (行 ${lineNo})`);
+    }
+    if (!isResourceType(resourceType)) {
+      throw new Error(`工程リソースの resourceType が不正です: ${resourceType} (行 ${lineNo})`);
+    }
+
+    const quantityNum = parseFloat(quantity);
+    if (isNaN(quantityNum)) {
+      throw new Error(`工程リソースの quantity が数値ではありません: "${quantity}" (行 ${lineNo})`);
+    }
+
+    return { id, processCode, resourceType, resourceCode, quantity: quantityNum };
   });
 }

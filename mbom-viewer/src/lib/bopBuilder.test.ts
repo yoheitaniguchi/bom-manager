@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { Item, BomRecord, Process, BopRecord } from '../types';
+import type { Item, BomRecord, Process, BopRecord, Equipment, Skill, ResolvedResource } from '../types';
 import { buildBopTree } from './bopBuilder';
 
 // ============================
@@ -131,6 +131,53 @@ describe('buildBopTree', () => {
   it('異常系: 存在しない rootCode を渡したとき null が返ること', () => {
     const result = buildBopTree('NONEXISTENT', ITEMS, BOM, BOP, PROCESSES);
     expect(result).toBeNull();
+  });
+
+  // ---------- resourceMap 関連 ----------
+
+  it('正常系: resourceMap を渡したとき BopProcess の resources に正しく設定されること', () => {
+    const equipment: Equipment = {
+      id: 'E1', code: 'EQ-001', name: 'テスト機', type: 'MACHINE', dailyCapacity: 8,
+    };
+    const skill: Skill = {
+      id: 'S1', code: 'SK-001', name: 'テスト技能', category: '組立',
+    };
+    const resourceMap = new Map<string, ResolvedResource[]>([
+      ['PROC-001', [
+        { resourceType: 'equipment', resource: equipment, quantity: 1 },
+        { resourceType: 'skill',     resource: skill,     quantity: 2 },
+      ]],
+    ]);
+
+    const tree = buildBopTree('FG-001', ITEMS, BOM, BOP, PROCESSES, resourceMap);
+    const wipA = tree!.children[0];
+
+    const proc1 = wipA.processes.find((p) => p.process.code === 'PROC-001');
+    expect(proc1).toBeDefined();
+    expect(proc1!.resources).toHaveLength(2);
+
+    // 設備リソースが設定されていること
+    expect(proc1!.resources[0].resourceType).toBe('equipment');
+    expect(proc1!.resources[0].resource.code).toBe('EQ-001');
+    expect(proc1!.resources[0].quantity).toBe(1);
+
+    // スキルリソースが設定されていること
+    expect(proc1!.resources[1].resourceType).toBe('skill');
+    expect(proc1!.resources[1].resource.code).toBe('SK-001');
+    expect(proc1!.resources[1].quantity).toBe(2);
+
+    // resourceMap に含まれない工程は空配列になること
+    const proc2 = wipA.processes.find((p) => p.process.code === 'PROC-002');
+    expect(proc2!.resources).toEqual([]);
+  });
+
+  it('正常系: resourceMap を渡さないとき resources が空配列になること', () => {
+    const tree = buildBopTree('FG-001', ITEMS, BOM, BOP, PROCESSES);
+    const wipA = tree!.children[0];
+
+    for (const proc of wipA.processes) {
+      expect(proc.resources).toEqual([]);
+    }
   });
 
   it('異常系: 循環参照（A→B→A）が含まれても無限ループにならないこと', () => {

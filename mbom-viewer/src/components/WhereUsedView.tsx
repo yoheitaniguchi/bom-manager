@@ -107,7 +107,7 @@ export function WhereUsedView({ result, onBack }: Props) {
       </nav>
 
       {/* ======== サマリーカード ======== */}
-      <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl bg-white px-5 py-4 shadow ring-1 ring-gray-200">
+      <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl bg-white px-5 py-4 shadow ring-1 ring-gray-200" data-testid="where-used-summary">
         {/* 品目情報 */}
         <div className="flex items-center gap-2">
           <TypeBadge type={targetItem.type} />

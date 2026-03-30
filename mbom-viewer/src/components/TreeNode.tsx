@@ -130,7 +130,7 @@ export function TreeNode({ node, depth, isExpanded, onNodeClick }: Props) {
             {quantity} <span className="text-xs">{unit}</span>
           </span>
           {showYield && (
-            <span className="font-bold text-red-500">×{yieldVal}</span>
+            <span className="font-bold text-red-500" data-testid="yield-highlight">×{yieldVal}</span>
           )}
         </span>
       </div>

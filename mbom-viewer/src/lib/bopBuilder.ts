@@ -7,6 +7,7 @@ import type {
   BopRecord,
   BopProcess,
   BopNode,
+  ResolvedResource,
 } from '../types';
 
 /** 品目マスタに存在しないコードを表す未登録品目を生成する */
@@ -42,11 +43,13 @@ function makeUnknownProcess(code: string): Process {
  * - 品目マスタに存在しないコードは name:'未登録品目' / type:'Etc' として扱う。
  * - 工程が1件も紐づかない WIP は processes:[] / totalLeadTime:0 として処理する。
  *
- * @param rootCode   ルートにする品目コード
- * @param items      品目マスタの全レコード
- * @param bomRecords M-BOM の全フラットレコード（階層構築に使用）
- * @param bopRecords BOP の全フラットレコード（工程紐づけに使用）
- * @param processes  工程マスタの全レコード
+ * @param rootCode    ルートにする品目コード
+ * @param items       品目マスタの全レコード
+ * @param bomRecords  M-BOM の全フラットレコード（階層構築に使用）
+ * @param bopRecords  BOP の全フラットレコード（工程紐づけに使用）
+ * @param processes   工程マスタの全レコード
+ * @param resourceMap 工程コード → ResolvedResource[] のマップ（省略可能）
+ *                    渡された場合は各 BopProcess の resources に設定する
  * @returns ツリーのルートノード。rootCode が品目マスタに存在しない場合は null。
  */
 export function buildBopTree(
@@ -55,6 +58,7 @@ export function buildBopTree(
   bomRecords: BomRecord[],
   bopRecords: BopRecord[],
   processes: Process[],
+  resourceMap?: Map<string, ResolvedResource[]>,
 ): BopNode | null {
   // ---- ハッシュマップ構築 ----
 
@@ -111,12 +115,14 @@ export function buildBopTree(
         const process = processMap.get(bop.processCode) ?? makeUnknownProcess(bop.processCode);
         const leadTimeInDays =
           bop.leadTimeUnit === 'hour' ? bop.leadTime / 8 : bop.leadTime;
+        const resources = resourceMap?.get(bop.processCode) ?? [];
         return {
           process,
           sequence: bop.sequence,
           leadTime: bop.leadTime,
           leadTimeUnit: bop.leadTimeUnit,
           leadTimeInDays,
+          resources,
         };
       })
       .sort((a, b) => a.sequence - b.sequence);

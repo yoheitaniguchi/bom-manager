@@ -42,6 +42,12 @@ export interface ParsedData {
   processes?: Process[];
   /** BOP レコード一覧（BOPファイル未読み込み時は undefined） */
   bopRecords?: BopRecord[];
+  /** 設備マスタ（リソースファイル未読み込み時は undefined） */
+  equipments?: Equipment[];
+  /** スキルマスタ（リソースファイル未読み込み時は undefined） */
+  skills?: Skill[];
+  /** 工程リソース紐づけ（リソースファイル未読み込み時は undefined） */
+  processResources?: ProcessResource[];
 }
 
 // ===== BOP (Bill of Process) 関連型 =====
@@ -80,6 +86,8 @@ export type BopProcess = {
   leadTimeUnit: 'day' | 'hour';
   /** 日換算値（hourの場合は÷8） */
   leadTimeInDays: number;
+  /** この工程に紐づくリソース（リソース未読み込み時は空配列） */
+  resources: ResolvedResource[];
 };
 
 /** BOPツリーノード（表示用） */
@@ -94,6 +102,46 @@ export type BopNode = {
   cumulativeLeadTime: number;
   /** 下位のWIPノード */
   children: BopNode[];
+};
+
+// ===== リソース管理関連型 =====
+
+/** 設備タイプ */
+export type EquipmentType = 'MACHINE' | 'LINE' | 'JIG' | 'Etc';
+
+/** 設備マスタ 1レコード */
+export type Equipment = {
+  id: string;
+  code: string;
+  name: string;
+  type: EquipmentType;
+  /** 1日の稼働時間（hour） */
+  dailyCapacity: number;
+};
+
+/** スキルマスタ 1レコード */
+export type Skill = {
+  id: string;
+  code: string;
+  name: string;
+  /** 例）'溶接'・'塗装'・'組立' */
+  category: string;
+};
+
+/** 工程リソース紐づけ 1レコード（フラット） */
+export type ProcessResource = {
+  id: string;
+  processCode: string;
+  resourceType: 'equipment' | 'skill';
+  resourceCode: string;
+  quantity: number;
+};
+
+/** 表示用リソース（解決済み） */
+export type ResolvedResource = {
+  resourceType: 'equipment' | 'skill';
+  resource: Equipment | Skill;
+  quantity: number;
 };
 
 /**
@@ -112,6 +160,83 @@ export type WhereUsedNode = {
   yield: number;
   /** さらに上位の使用箇所（再帰。FGに到達したら空配列） */
   parents: WhereUsedNode[];
+};
+
+/** 比較モード用の読み込みデータ */
+export type CompareData = {
+  /** 旧BOM */
+  oldParsedData: ParsedData;
+  /** 新BOM */
+  newParsedData: ParsedData;
+};
+
+// ===== BOM差分比較関連型 =====
+
+/** 差分タイプ */
+export type DiffType = 'added' | 'removed' | 'modified' | 'moved' | 'unchanged';
+
+/** BOMレコード単位の差分（変更一覧リスト用） */
+export type BomDiff = {
+  diffType: DiffType;
+  parentCode: string;
+  childCode: string;
+  /** 新BOM優先・なければ旧BOMのItemを使用 */
+  childItem: Item;
+  /** 旧値（removed・modified・moved の場合に設定） */
+  oldQuantity?: number;
+  oldUnit?: string;
+  oldYield?: number;
+  /** moved の場合に設定 */
+  oldParentCode?: string;
+  /** 新値（added・modified・moved の場合に設定） */
+  newQuantity?: number;
+  newUnit?: string;
+  newYield?: number;
+  /** moved の場合に設定 */
+  newParentCode?: string;
+};
+
+/** ツリーノード（差分情報付き） */
+export type DiffBomNode = {
+  item: Item;
+  diffType: DiffType;
+  /** 新BOM優先・削除の場合は旧BOMの値 */
+  quantity: number;
+  unit: string;
+  yield: number;
+  /** modified の場合に設定 */
+  oldQuantity?: number;
+  /** modified の場合に設定 */
+  oldUnit?: string;
+  /** modified の場合に設定 */
+  oldYield?: number;
+  /** moved の場合に設定（旧BOMでの親コード） */
+  oldParentCode?: string;
+  children: DiffBomNode[];
+};
+
+/** 比較結果全体 */
+export type BomCompareResult = {
+  /** 比較対象の品目コード */
+  targetCode: string;
+  /** 変化ありの合計件数 */
+  totalDiffs: number;
+  addedCount: number;
+  removedCount: number;
+  modifiedCount: number;
+  movedCount: number;
+  /** ツリービュー用 */
+  diffTree: DiffBomNode | null;
+  /** 変更一覧リスト用（unchangedは含まない） */
+  diffList: BomDiff[];
+};
+
+/** 比較用の入力データ */
+export type CompareInput = {
+  oldItems: Item[];
+  oldBomRecords: BomRecord[];
+  newItems: Item[];
+  newBomRecords: BomRecord[];
 };
 
 /** buildWhereUsedTree の戻り値 */

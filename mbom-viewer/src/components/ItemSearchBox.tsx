@@ -127,6 +127,7 @@ export function ItemSearchBox({ items, onSelect }: Props) {
         ref={inputRef}
         type="text"
         role="combobox"
+        data-testid="search-input"
         aria-expanded={showDropdown}
         aria-autocomplete="list"
         aria-controls="item-search-listbox"
@@ -158,6 +159,7 @@ export function ItemSearchBox({ items, onSelect }: Props) {
                   id={`item-option-${index}`}
                   role="option"
                   aria-selected={isActive}
+                  data-testid="search-option"
                   onPointerDown={(e) => {
                     // onBlur より先に発火させるため pointerdown で処理
                     e.preventDefault();

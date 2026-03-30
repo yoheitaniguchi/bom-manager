@@ -60,6 +60,7 @@ export function BomTreeView({ rootNode }: Props) {
         <button
           type="button"
           onClick={expandAll}
+          data-testid="btn-expand-all"
           className={`${btnBase} ${activeMode === 'expand' ? btnActive : btnDefault}`}
           aria-pressed={activeMode === 'expand'}
         >
@@ -68,6 +69,7 @@ export function BomTreeView({ rootNode }: Props) {
         <button
           type="button"
           onClick={collapseAll}
+          data-testid="btn-collapse-all"
           className={`${btnBase} ${activeMode === 'collapse' ? btnActive : btnDefault}`}
           aria-pressed={activeMode === 'collapse'}
         >

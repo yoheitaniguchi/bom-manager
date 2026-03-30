@@ -4,28 +4,67 @@ import { ItemSearchBox } from './components/ItemSearchBox';
 import { BomTreeView } from './components/BomTreeView';
 import { BopTreeView } from './components/BopTreeView';
 import { WhereUsedView } from './components/WhereUsedView';
+import { BomCompareView } from './components/BomCompareView';
 import { buildBomTree } from './lib/bomBuilder';
 import { buildBopTree } from './lib/bopBuilder';
+import { buildResourceMap } from './lib/resourceResolver';
 import { buildWhereUsedTree } from './lib/whereUsedBuilder';
-import type { BomNode, BopNode, Item, ParsedData, WhereUsedResult } from './types';
+import { compareBom } from './lib/bomDiffBuilder';
+import type {
+  BomNode,
+  BopNode,
+  BomCompareResult,
+  CompareData,
+  Item,
+  ParsedData,
+  WhereUsedResult,
+} from './types';
 
-type AppState = 'upload' | 'search' | 'tree' | 'whereused';
+type AppState = 'upload' | 'search' | 'tree' | 'whereused' | 'compare';
 type SearchTab = 'bom' | 'whereused';
 type TreeTab = 'bom' | 'bop';
 
 export default function App() {
-  const [appState, setAppState]           = useState<AppState>('upload');
-  const [parsedData, setParsedData]       = useState<ParsedData | null>(null);
-  const [selectedItem, setSelectedItem]   = useState<Item | null>(null);
-  const [bomTree, setBomTree]             = useState<BomNode | null>(null);
-  const [bopNode, setBopNode]             = useState<BopNode | null>(null);
+  // ======== 通常モード state ========
+  const [appState, setAppState]               = useState<AppState>('upload');
+  const [parsedData, setParsedData]           = useState<ParsedData | null>(null);
+  const [selectedItem, setSelectedItem]       = useState<Item | null>(null);
+  const [bomTree, setBomTree]                 = useState<BomNode | null>(null);
+  const [bopNode, setBopNode]                 = useState<BopNode | null>(null);
   const [whereUsedResult, setWhereUsedResult] = useState<WhereUsedResult | null>(null);
-  const [errorBanner, setErrorBanner]     = useState<string | null>(null);
-  const [activeTab, setActiveTab]         = useState<SearchTab>('bom');
-  const [treeTab, setTreeTab]             = useState<TreeTab>('bom');
+  const [errorBanner, setErrorBanner]         = useState<string | null>(null);
+  const [activeTab, setActiveTab]             = useState<SearchTab>('bom');
+  const [treeTab, setTreeTab]                 = useState<TreeTab>('bom');
+
+  // ======== 比較モード state ========
+  const [compareData, setCompareData]               = useState<CompareData | null>(null);
+  const [compareResult, setCompareResult]           = useState<BomCompareResult | null>(null);
+  const [compareTargetItem, setCompareTargetItem]   = useState<Item | null>(null);
+
+  // 比較モード中かどうか
+  const isCompareMode = compareData !== null;
+
+  // ======== 全リセット ========
+  function handleReset() {
+    setParsedData(null);
+    setCompareData(null);
+    setCompareResult(null);
+    setCompareTargetItem(null);
+    setSelectedItem(null);
+    setBomTree(null);
+    setBopNode(null);
+    setWhereUsedResult(null);
+    setErrorBanner(null);
+    setActiveTab('bom');
+    setTreeTab('bom');
+    setAppState('upload');
+  }
+
+  // ======== 通常モード ハンドラ ========
 
   function handleLoadComplete(data: ParsedData) {
     setParsedData(data);
+    setCompareData(null);
     setAppState('search');
     setErrorBanner(null);
   }
@@ -41,21 +80,30 @@ export default function App() {
     setSelectedItem(item);
     setBomTree(tree);
 
-    // BOP データが両方揃っている場合は BOP ツリーも構築する
     if (parsedData.processes && parsedData.bopRecords) {
+      const resourceMap =
+        parsedData.equipments && parsedData.skills && parsedData.processResources
+          ? buildResourceMap(
+              parsedData.processResources,
+              parsedData.equipments,
+              parsedData.skills,
+            )
+          : undefined;
+
       const bop = buildBopTree(
         item.code,
         parsedData.items,
         parsedData.bomRecords,
         parsedData.bopRecords,
         parsedData.processes,
+        resourceMap,
       );
       setBopNode(bop);
     } else {
       setBopNode(null);
     }
 
-    setTreeTab('bom'); // 新しい品目を選択したら BOM タブに戻す
+    setTreeTab('bom');
     setAppState('tree');
     setErrorBanner(null);
   }
@@ -86,24 +134,78 @@ export default function App() {
     setActiveTab('whereused');
   }
 
-  /** タブ切り替え（各タブの ItemSearchBox は key で強制リマウントしてリセット） */
   function handleTabChange(tab: SearchTab) {
     setActiveTab(tab);
   }
 
-  // BOM展開タブ: FG のみ候補に表示
+  // ======== 比較モード ハンドラ ========
+
+  function handleCompareComplete(data: CompareData) {
+    setCompareData(data);
+    setParsedData(null);
+    setAppState('search');
+    setErrorBanner(null);
+  }
+
+  /** 比較モードで FG 選択 → compareBom を実行して 'compare' 状態へ */
+  function handleCompareSelect(item: Item) {
+    if (!compareData) return;
+    try {
+      const result = compareBom(item.code, {
+        oldItems: compareData.oldParsedData.items,
+        oldBomRecords: compareData.oldParsedData.bomRecords,
+        newItems: compareData.newParsedData.items,
+        newBomRecords: compareData.newParsedData.bomRecords,
+      });
+      if (!result) {
+        setErrorBanner(
+          `${item.code}（${item.name}）の比較データが見つかりませんでした。旧BOMまたは新BOMに品目が存在するか確認してください。`,
+        );
+        return;
+      }
+      setCompareResult(result);
+      setCompareTargetItem(item);
+      setAppState('compare');
+      setErrorBanner(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '比較中に予期しないエラーが発生しました';
+      setErrorBanner(msg);
+    }
+  }
+
+  /** BomCompareView の「比較に戻る」→ 比較モードの search 状態へ */
+  function handleBackFromCompare() {
+    setAppState('search');
+    setCompareResult(null);
+    setCompareTargetItem(null);
+  }
+
+  // ======== 派生値 ========
+
+  // 通常モードの BOM展開用 FG 品目
   const bomItems = parsedData?.items.filter((i) => i.type === 'FG') ?? [];
-  // Where-Used タブ: WIP・RAW のみ候補に表示
+  // 通常モードの Where-Used 用 WIP・RAW 品目
   const whereUsedItems =
     parsedData?.items.filter((i) => i.type === 'WIP' || i.type === 'RAW') ?? [];
+  // 比較モード用: 新BOM の FG 品目
+  const compareItems =
+    compareData?.newParsedData.items.filter((i) => i.type === 'FG') ?? [];
 
-  // 検索エリア（タブ+検索ボックス）を表示するか
-  const showSearchArea = appState === 'search' || appState === 'tree';
+  // 通常モードの検索・ツリーエリアを表示するか
+  const showNormalSearchArea =
+    (appState === 'search' || appState === 'tree') && !isCompareMode;
 
   // BOP タブを使えるか（BOP データ読み込み済み かつ bopNode が構築済み）
   const hasBopTab = bopNode !== null;
 
-  // 検索タブのスタイルを計算するヘルパー
+  // リソースデータが読み込まれているか
+  const hasResourceData =
+    parsedData?.equipments != null &&
+    parsedData?.skills != null &&
+    parsedData?.processResources != null;
+
+  // ======== スタイルヘルパー ========
+
   function tabClass(tab: SearchTab) {
     const isActive = activeTab === tab;
     return [
@@ -115,7 +217,6 @@ export default function App() {
     ].join(' ');
   }
 
-  // ツリータブのスタイルを計算するヘルパー
   function treeTabClass(tab: TreeTab) {
     const isActive = treeTab === tab;
     const isDisabled = tab === 'bop' && !hasBopTab;
@@ -130,8 +231,12 @@ export default function App() {
     ].join(' ');
   }
 
+  const btnReset =
+    'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 active:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
+
   return (
     <div className="min-h-screen bg-gray-100">
+
       {/* ======== エラーバナー ======== */}
       {errorBanner && (
         <div
@@ -152,32 +257,42 @@ export default function App() {
 
       {/* ======== アップロード画面 ======== */}
       {appState === 'upload' && (
-        <FileUploadPanel onLoadComplete={handleLoadComplete} onError={handleError} />
+        <FileUploadPanel
+          onLoadComplete={handleLoadComplete}
+          onError={handleError}
+          onCompareComplete={handleCompareComplete}
+        />
       )}
 
-      {/* ======== 検索・BOMツリー画面 ======== */}
-      {showSearchArea && (
+      {/* ======== 通常モード：検索・BOMツリー画面 ======== */}
+      {showNormalSearchArea && (
         <div className="mx-auto max-w-4xl px-4 py-8">
           {/* ヘッダー */}
           <header className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
-            {parsedData && (
-              <p className="mt-1 text-sm text-gray-500">
-                品目マスタ {parsedData.items.length} 件 ／ BOM {parsedData.bomRecords.length} 件
-                {parsedData.processes && (
-                  <span> ／ 工程マスタ {parsedData.processes.length} 件</span>
+            <div className="flex items-start justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
+                {parsedData && (
+                  <p className="mt-1 text-sm text-gray-500" data-testid="data-summary">
+                    品目マスタ {parsedData.items.length} 件 ／ BOM {parsedData.bomRecords.length} 件
+                    {parsedData.processes && (
+                      <span> ／ 工程マスタ {parsedData.processes.length} 件</span>
+                    )}
+                    {parsedData.bopRecords && (
+                      <span> ／ BOP {parsedData.bopRecords.length} 件</span>
+                    )}
+                  </p>
                 )}
-                {parsedData.bopRecords && (
-                  <span> ／ BOP {parsedData.bopRecords.length} 件</span>
-                )}
-              </p>
-            )}
+              </div>
+              <button type="button" onClick={handleReset} className={btnReset} data-testid="btn-reset">
+                最初からやり直す
+              </button>
+            </div>
           </header>
 
           {/* 検索タブ + 検索ボックス */}
           {parsedData && (
             <div className="mb-6">
-              {/* 検索タブ */}
               <div
                 role="tablist"
                 aria-label="検索モード"
@@ -188,6 +303,7 @@ export default function App() {
                   role="tab"
                   aria-selected={activeTab === 'bom'}
                   onClick={() => handleTabChange('bom')}
+                  data-testid="tab-bom"
                   className={tabClass('bom')}
                 >
                   🔽 BOM展開
@@ -197,15 +313,13 @@ export default function App() {
                   role="tab"
                   aria-selected={activeTab === 'whereused'}
                   onClick={() => handleTabChange('whereused')}
+                  data-testid="tab-whereused"
                   className={tabClass('whereused')}
                 >
                   🔍 Where-Used
                 </button>
               </div>
 
-              {/* 検索ボックス
-                  タブごとに key を変えることで ItemSearchBox を強制リマウントし、
-                  内部の入力状態をリセットする */}
               {activeTab === 'bom' ? (
                 <ItemSearchBox
                   key="bom-search"
@@ -222,12 +336,11 @@ export default function App() {
             </div>
           )}
 
-          {/* ======== BOM / BOP ツリー画面 ======== */}
+          {/* BOM / BOP ツリー */}
           {appState === 'tree' && (
             <>
               {bomTree && selectedItem ? (
                 <>
-                  {/* 共通パンくずリスト */}
                   <nav
                     aria-label="パンくず"
                     className="mb-3 flex items-center gap-1.5 text-sm print:hidden"
@@ -235,6 +348,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleBackToSearch}
+                      data-testid="btn-back-to-search"
                       className="text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     >
                       検索に戻る
@@ -244,7 +358,6 @@ export default function App() {
                     <span className="text-gray-500">{selectedItem.name}</span>
                   </nav>
 
-                  {/* ツリータブ（BOM / BOP） */}
                   <div
                     role="tablist"
                     aria-label="ツリー表示モード"
@@ -274,14 +387,24 @@ export default function App() {
                       }}
                       className={treeTabClass('bop')}
                     >
-                      ⚙️ 工程・L/T（BOP）
+                      <span className="flex items-center gap-2">
+                        <span>⚙️ 工程・L/T（BOP）</span>
+                        {treeTab === 'bop' && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              hasResourceData
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-100 text-gray-400'
+                            }`}
+                          >
+                            {hasResourceData ? '🏭 リソースあり' : '🏭 リソースなし'}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   </div>
 
-                  {/* タブコンテンツ */}
-                  {treeTab === 'bom' && (
-                    <BomTreeView rootNode={bomTree} />
-                  )}
+                  {treeTab === 'bom' && <BomTreeView rootNode={bomTree} />}
                   {treeTab === 'bop' && (
                     bopNode ? (
                       <BopTreeView rootNode={bopNode} />
@@ -314,18 +437,103 @@ export default function App() {
         </div>
       )}
 
-      {/* ======== Where-Used 結果画面 ======== */}
-      {appState === 'whereused' && whereUsedResult && (
+      {/* ======== 通常モード：Where-Used 結果画面 ======== */}
+      {appState === 'whereused' && whereUsedResult && !isCompareMode && (
         <div className="mx-auto max-w-4xl px-4 py-8">
           <header className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
-            {parsedData && (
-              <p className="mt-1 text-sm text-gray-500">
-                品目マスタ {parsedData.items.length} 件 ／ BOM {parsedData.bomRecords.length} 件
-              </p>
-            )}
+            <div className="flex items-start justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
+                {parsedData && (
+                  <p className="mt-1 text-sm text-gray-500">
+                    品目マスタ {parsedData.items.length} 件 ／ BOM {parsedData.bomRecords.length} 件
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={handleReset} className={btnReset}>
+                最初からやり直す
+              </button>
+            </div>
           </header>
           <WhereUsedView result={whereUsedResult} onBack={handleBackFromWhereUsed} />
+        </div>
+      )}
+
+      {/* ======== 比較モード：品番選択画面 ======== */}
+      {appState === 'search' && isCompareMode && (
+        <div className="mx-auto max-w-4xl px-4 py-8">
+          {/* ヘッダー */}
+          <header className="mb-6">
+            <div className="flex items-start justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
+                {compareData && (
+                  <p className="mt-1 text-sm text-gray-500">
+                    新BOM：品目マスタ {compareData.newParsedData.items.length} 件 ／
+                    BOM {compareData.newParsedData.bomRecords.length} 件
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={handleReset} className={btnReset}>
+                最初からやり直す
+              </button>
+            </div>
+          </header>
+
+          {/* 比較モードバッジ + タイトル */}
+          <div className="mb-5 flex items-center gap-3">
+            <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700">
+              🔄 比較モード
+            </span>
+            <h2 className="text-lg font-semibold text-gray-700">比較する品番を選択</h2>
+          </div>
+
+          {/* 検索ボックス（新BOM の FGのみ） */}
+          <div className="mb-6">
+            <ItemSearchBox
+              key="compare-search"
+              items={compareItems}
+              onSelect={handleCompareSelect}
+            />
+          </div>
+
+          {/* ガイド */}
+          <div className="rounded-xl border-2 border-dashed border-gray-200 py-16 text-center text-sm text-gray-400">
+            上の検索ボックスからFG品目を選択すると差分比較を行います
+          </div>
+        </div>
+      )}
+
+      {/* ======== 比較モード：差分比較結果画面 ======== */}
+      {appState === 'compare' && compareResult && compareData && (
+        <div className="mx-auto max-w-4xl px-4 py-8">
+          {/* ヘッダー */}
+          <header className="mb-6">
+            <div className="flex items-start justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-800">M-BOM ツリービューアー</h1>
+                {compareTargetItem && (
+                  <p className="mt-1 text-sm text-gray-500">
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">
+                      🔄 比較モード
+                    </span>
+                    {' '}
+                    {compareTargetItem.code} {compareTargetItem.name}
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={handleReset} className={btnReset}>
+                最初からやり直す
+              </button>
+            </div>
+          </header>
+
+          <BomCompareView
+            result={compareResult}
+            oldItems={compareData.oldParsedData.items}
+            newItems={compareData.newParsedData.items}
+            onBack={handleBackFromCompare}
+          />
         </div>
       )}
     </div>
